@@ -1,0 +1,7 @@
+/build/
+*.o
+*.out
+*.d
+*.exe
+.DS_Store
+.vscode/
