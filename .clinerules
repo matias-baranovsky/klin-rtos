@@ -1,6 +1,0 @@
-- Escribir C99 estricto, modular, determinista y fácil de auditar.
-- Prohibido usar memoria dinámica (malloc, calloc, realloc, free) en el núcleo, drivers o pruebas.
-- Usar tipos de ancho fijo (stdint.h, stdbool.h, stddef.h).
-- Mantener separación estricta de capas: el núcleo RTOS no debe incluir headers de hardware (STM32/HAL) ni usar printf.
-- Ejecutar únicamente la microtarea solicitada; no anticipar microtareas futuras.
-- Antes de cerrar una tarea, mostrar archivos creados/modificados y el resultado real de compilación/pruebas en terminal.
