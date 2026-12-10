@@ -54,6 +54,6 @@ int main(void)
         return 4;
     }
 
-    printf("MT1: Verificaciones de tipos, estructuras TCB y asignacion estatica OK.\n");
+    printf("MT1: Type checks, TCB structures, and static assignment OK.\n");
     return 0;
 }

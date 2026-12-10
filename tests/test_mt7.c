@@ -25,24 +25,24 @@ int main(void)
 
     /* Bring up kernel before verifying watermark and edge-case behavior */
     if (rtos_kernel_init() != RTOS_OK) {
-        printf("Error: rtos_kernel_init falló.\n");
+        printf("Error: rtos_kernel_init failed.\n");
         return 1;
     }
 
     /* Verify initial stack watermark equals full stack size and NULL returns 0U */
     if (rtos_task_init(&task, dummy_task_entry, NULL, 1U, stack, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
-        printf("Error: rtos_task_init falló para prueba de stack.\n");
+        printf("Error: rtos_task_init failed for stack test.\n");
         return 2;
     }
 
     uint32_t free_words = rtos_task_free_stack_words(&task);
     if (free_words != RTOS_MIN_STACK_WORDS) {
-        printf("Error: High-Water Mark inicial incorrecto (%u).\n", (unsigned int)free_words);
+        printf("Error: Incorrect initial High-Water Mark (%u).\n", (unsigned int)free_words);
         return 3;
     }
 
     if (rtos_task_free_stack_words(NULL) != 0U) {
-        printf("Error: rtos_task_free_stack_words(NULL) no devolvió 0U.\n");
+        printf("Error: rtos_task_free_stack_words(NULL) did not return 0U.\n");
         return 4;
     }
 
@@ -53,20 +53,20 @@ int main(void)
 
     free_words = rtos_task_free_stack_words(&task);
     if (free_words != (RTOS_MIN_STACK_WORDS - 10U)) {
-        printf("Error: High-Water Mark tras consumo incorrecto (%u).\n", (unsigned int)free_words);
+        printf("Error: Incorrect High-Water Mark after usage (%u).\n", (unsigned int)free_words);
         return 5;
     }
 
     /* Reject priority 0 for user tasks (reserved for idle) and re-init with valid prio 1U */
     task.state = RTOS_TASK_STATE_UNUSED;
     if (rtos_task_init(&task, dummy_task_entry, NULL, 0U, stack, RTOS_MIN_STACK_WORDS) != RTOS_ERR_INVALID_PRIO) {
-        printf("Error: rtos_task_init no rechazó prioridad 0 con RTOS_ERR_INVALID_PRIO.\n");
+        printf("Error: rtos_task_init did not reject priority 0 with RTOS_ERR_INVALID_PRIO.\n");
         return 6;
     }
 
     task.state = RTOS_TASK_STATE_UNUSED;
     if (rtos_task_init(&task, dummy_task_entry, NULL, 1U, stack, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
-        printf("Error inicializando task con prioridad 1U.\n");
+        printf("Error initializing task with priority 1U.\n");
         return 60;
     }
 
@@ -74,36 +74,36 @@ int main(void)
     rtos_task_t uninit_task;
     uninit_task.state = RTOS_TASK_STATE_UNUSED;
     if (rtos_task_register(&uninit_task) != RTOS_ERR_INVALID_STATE) {
-        printf("Error: rtos_task_register no rechazó tarea UNUSED con RTOS_ERR_INVALID_STATE.\n");
+        printf("Error: rtos_task_register did not reject UNUSED task with RTOS_ERR_INVALID_STATE.\n");
         return 7;
     }
 
     if (rtos_task_register(&task) != RTOS_OK || rtos_task_register(&task) != RTOS_OK) {
-        printf("Error: Doble registro de tarea falló.\n");
+        printf("Error: Duplicate task registration failed.\n");
         return 8;
     }
 
     /* Reject delay values above RTOS_MAX_DELAY_TICKS */
     if (rtos_task_delay(&task, RTOS_MAX_DELAY_TICKS + 1U) != RTOS_ERR_INVALID_PARAM) {
-        printf("Error: rtos_task_delay no rechazó retardo excesivo con RTOS_ERR_INVALID_PARAM.\n");
+        printf("Error: rtos_task_delay did not reject excessive delay with RTOS_ERR_INVALID_PARAM.\n");
         return 9;
     }
 
     /* Block two tasks of different priorities on a zero-count semaphore */
     if (rtos_sem_init(&sem, 0U, 2U) != RTOS_OK) {
-        printf("Error inicializando semáforo para pruebas de prioridad.\n");
+        printf("Error initializing semaphore for priority tests.\n");
         return 10;
     }
 
     if (rtos_task_init(&task_prio1, dummy_task_entry, NULL, 1U, stack1, RTOS_MIN_STACK_WORDS) != RTOS_OK ||
         rtos_task_register(&task_prio1) != RTOS_OK) {
-        printf("Error registrando task_prio1.\n");
+        printf("Error registering task_prio1.\n");
         return 11;
     }
 
     if (rtos_task_init(&task_prio5, dummy_task_entry, NULL, 5U, stack5, RTOS_MIN_STACK_WORDS) != RTOS_OK ||
         rtos_task_register(&task_prio5) != RTOS_OK) {
-        printf("Error registrando task_prio5.\n");
+        printf("Error registering task_prio5.\n");
         return 12;
     }
 
@@ -111,26 +111,26 @@ int main(void)
     (void)rtos_sem_take(&sem, &task_prio5);
 
     if (task_prio1.state != RTOS_TASK_STATE_BLOCKED || task_prio5.state != RTOS_TASK_STATE_BLOCKED) {
-        printf("Error: Las tareas no quedaron bloqueadas.\n");
+        printf("Error: Tasks did not remain blocked.\n");
         return 13;
     }
 
     /* Giving once must wake task_prio5 (prio 5) first while task_prio1 (prio 1) stays BLOCKED */
     if (rtos_sem_give(&sem) != RTOS_OK) {
-        printf("Error en rtos_sem_give.\n");
+        printf("Error in rtos_sem_give.\n");
         return 14;
     }
 
     if (task_prio5.state != RTOS_TASK_STATE_READY) {
-        printf("Error: rtos_sem_give no despertó a la tarea de mayor prioridad (task_prio5).\n");
+        printf("Error: rtos_sem_give did not wake up the higher priority task (task_prio5).\n");
         return 15;
     }
 
     if (task_prio1.state != RTOS_TASK_STATE_BLOCKED) {
-        printf("Error: task_prio1 no debió despertar todavía.\n");
+        printf("Error: task_prio1 should not have woken up yet.\n");
         return 16;
     }
 
-    printf("MT7: Pruebas de edge cases, prioridad 0, High-Water Mark y despertar por prioridad OK.\n");
+    printf("MT7: Edge cases, priority 0, High-Water Mark, and priority-based wake-up tests OK.\n");
     return 0;
 }

@@ -21,57 +21,57 @@ int main(void)
 
     /* Bring up kernel and verify initial tick count and idle fallback */
     if (rtos_kernel_init() != RTOS_OK) {
-        printf("Error: rtos_kernel_init falló.\n");
+        printf("Error: rtos_kernel_init failed.\n");
         return 1;
     }
 
     if (rtos_get_tick_count() != 0U) {
-        printf("Error: Contador de ticks inicial no es 0.\n");
+        printf("Error: Initial tick count is not 0.\n");
         return 2;
     }
 
     /* Idle task has priority 0 and acts as default when no higher task is ready */
     rtos_task_t *next = rtos_pick_next_task();
     if (next == NULL || next->priority != 0U) {
-        printf("Error: El scheduler no devolvió la tarea idle por defecto.\n");
+        printf("Error: Scheduler did not return default idle task.\n");
         return 3;
     }
 
     /* Register a low-priority task (1) and a higher-priority task (5) */
     if (rtos_task_init(&task1, dummy_task_entry, NULL, 1U, stack1, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
-        printf("Error: rtos_task_init falló para task1.\n");
+        printf("Error: rtos_task_init failed for task1.\n");
         return 4;
     }
     if (rtos_task_register(&task1) != RTOS_OK) {
-        printf("Error: rtos_task_register falló para task1.\n");
+        printf("Error: rtos_task_register failed for task1.\n");
         return 5;
     }
 
     if (rtos_task_init(&task2, dummy_task_entry, NULL, 5U, stack2, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
-        printf("Error: rtos_task_init falló para task2.\n");
+        printf("Error: rtos_task_init failed for task2.\n");
         return 6;
     }
     if (rtos_task_register(&task2) != RTOS_OK) {
-        printf("Error: rtos_task_register falló para task2.\n");
+        printf("Error: rtos_task_register failed for task2.\n");
         return 7;
     }
 
     /* Higher numeric priority (5) must preempt lower priority (1) */
     next = rtos_pick_next_task();
     if (next != &task2) {
-        printf("Error: Scheduler no seleccionó la tarea de mayor prioridad (task2).\n");
+        printf("Error: Scheduler did not select higher priority task (task2).\n");
         return 8;
     }
 
     /* Delaying task2 for 5 ticks must drop it from READY so task1 wins */
     if (rtos_task_delay(&task2, 5U) != RTOS_OK) {
-        printf("Error: rtos_task_delay falló.\n");
+        printf("Error: rtos_task_delay failed.\n");
         return 9;
     }
 
     next = rtos_pick_next_task();
     if (next != &task1) {
-        printf("Error: Scheduler no seleccionó task1 cuando task2 está retardada.\n");
+        printf("Error: Scheduler did not select task1 while task2 is delayed.\n");
         return 10;
     }
 
@@ -81,7 +81,7 @@ int main(void)
     }
 
     if (rtos_pick_next_task() != &task1) {
-        printf("Error: task2 despertó antes de tiempo.\n");
+        printf("Error: task2 woke up prematurely.\n");
         return 11;
     }
 
@@ -91,10 +91,10 @@ int main(void)
     /* task2 re-enters selection with priority 5 and wins over task1 */
     next = rtos_pick_next_task();
     if (next != &task2) {
-        printf("Error: task2 no volvió a estado READY al cumplirse sus ticks de retardo.\n");
+        printf("Error: task2 did not return to READY state upon delay expiry.\n");
         return 12;
     }
 
-    printf("MT3: Todas las pruebas de prioridades, idle, retardo y ticks OK.\n");
+    printf("MT3: All priority, idle, delay, and tick tests OK.\n");
     return 0;
 }
