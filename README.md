@@ -51,10 +51,12 @@ It is a C99 source-level kernel intended for integration into firmware projects 
   - Static semaphores with priority-based wakeup among multiple waiting tasks and queue saturation checks.
   - Stack High-Water Mark inspection (`rtos_task_free_stack_words`).
   - Multi-port contract validation under both ARM Cortex-M and host simulation targets.
+  - ARM Cortex-M port contract, 8-byte aligned stack frame layout, and baseline handlers verified on host (`MT6` and `MT8`), alongside `host_sim`, and automated via GitHub Actions CI on every push.
 - **Future Steps for Real Silicon / Hardware Deployment**:
   - Implement physical context switching assembly routines (`PendSV_Handler`) for ARM Cortex-M.
   - Configure actual SysTick and NVIC interrupt vectors on target STM32 microcontrollers.
   - Connect target GPIO/LED peripherals to producer/consumer task implementations.
+  - Validate on real silicon or an ARM Cortex-M emulator/debugger once physical context-switching assembly (`PendSV_Handler`) and hardware `SysTick`/NVIC interrupts are in place.
 
 ## Building and Running Tests
 
