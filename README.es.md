@@ -51,10 +51,12 @@ Es un núcleo a nivel de código fuente en C99 destinado a integrarse en proyect
   - Semáforos estáticos con despertar basado en prioridades entre múltiples tareas en espera y control de saturación de cola.
   - Inspección de High-Water Mark de pila (`rtos_task_free_stack_words`).
   - Validación del contrato multi-port tanto para los objetivos de ARM Cortex-M como de simulación en host.
+  - Contrato del port ARM Cortex-M, disposición del marco de pila alineado a 8 bytes y manejadores base verificados en host (`MT6` y `MT8`), junto con `host_sim`, y automatizados en cada push mediante GitHub Actions CI.
 - **Próximos Pasos para Despliegue en Silicio Real / Hardware**:
   - Implementar las rutinas de ensamblador para cambio de contexto físico (`PendSV_Handler`) en ARM Cortex-M.
   - Configurar los vectores reales de interrupción SysTick y NVIC en microcontroladores STM32 de destino.
   - Conectar periféricos GPIO/LED de destino con las implementaciones de tareas productoras y consumidoras.
+  - Validar en silicio real o en un emulador/debugger ARM Cortex-M una vez implementadas las rutinas físicas de cambio de contexto en ensamblador (`PendSV_Handler`) y las interrupciones de hardware `SysTick`/NVIC.
 
 ## Compilación y Ejecución de Pruebas
 
