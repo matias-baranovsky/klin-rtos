@@ -1,0 +1,24 @@
+name: Klin-RTOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential
+
+      - name: Run tests for cortex_m port
+        run: make clean && make test PORT=cortex_m
+
+      - name: Run tests for host_sim port
+        run: make clean && make test PORT=host_sim
