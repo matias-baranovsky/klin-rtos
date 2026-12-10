@@ -4,25 +4,25 @@
 #include "rtos_types.h"
 
 /*
- * Inicialización del stack frame para ARM Cortex-M.
- * Prepara un marco de pila inicial alineado a 8 bytes con:
- * - xPSR (con bit Thumb 0x01000000U)
- * - PC (función de entrada)
- * - LR (dirección de retorno / terminación de tarea)
- * - R12, R3, R2, R1
- * - R0 (argumento de entrada)
- * - R4-R11 (registros preservados por el callee)
+ * Builds an initial 8-byte aligned Cortex-M stack frame for a new task so
+ * the first context restore enters `entry(arg)` cleanly and lands on `LR`
+ * if the task function returns.
+ *
+ * Frame layout (top to bottom on switch):
+ * - Callee-saved registers: R4-R11 (manually saved/restored in port)
+ * - Hardware exception frame: R0 (arg), R1, R2, R3, R12, LR, PC (entry),
+ *   xPSR (Thumb bit 0x01000000U set to avoid HardFault on Cortex-M)
  */
 uint32_t *rtos_port_stack_init(uint32_t *stack_base,
                                uint32_t stack_words,
                                rtos_task_func_t entry,
                                void *arg);
 
-/* Control de secciones críticas / interrupciones */
+/* Nestable critical section guards around shared kernel state */
 void rtos_enter_critical(void);
 void rtos_exit_critical(void);
 
-/* Manejadores estructurados en C para interrupciones del kernel */
+/* C-level kernel hooks invoked from Cortex-M SysTick and PendSV handlers */
 void rtos_systick_handler(void);
 rtos_task_t *rtos_pendsv_handler(void);
 

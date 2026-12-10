@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* Contador interno de anidamiento de secciones críticas */
+/* Tracks nested critical sections so IRQs stay masked until the outermost exit */
 static volatile uint32_t s_critical_nesting = 0U;
 
 uint32_t *rtos_port_stack_init(uint32_t *stack_base,
@@ -15,16 +15,15 @@ uint32_t *rtos_port_stack_init(uint32_t *stack_base,
         return NULL;
     }
 
-    /* Calcular tope de pila y asegurar alineación estricta de 8 bytes */
+    /* Align initial top-of-stack down to an 8-byte boundary per Cortex-M ABI */
     uintptr_t top = (uintptr_t)(stack_base + stack_words);
     top &= ~(uintptr_t)0x7U;
     uint32_t *sp = (uint32_t *)top;
 
     /*
-     * Marco de excepción (Hardware Stack Frame - Cortex-M):
-     * Se apilan automáticamente por el procesador al entrar a excepción o simulación:
-     * xPSR, PC, LR, R12, R3, R2, R1, R0
-     */
+     * Hardware-stacked exception frame order on Cortex-M (pushed high-to-low
+     * address; popped automatically on exception return).
+     */ 
     sp--; *sp = (uint32_t)0x01000000U;         /* xPSR (Thumb state bit 24 = 1) */
     sp--; *sp = (uint32_t)(uintptr_t)entry;    /* PC (punto de entrada de la tarea) */
     sp--; *sp = (uint32_t)0xFFFFFFFDU;         /* LR (EXC_RETURN estándar para Return to Thread mode, SP_process) */
@@ -35,7 +34,8 @@ uint32_t *rtos_port_stack_init(uint32_t *stack_base,
     sp--; *sp = (uint32_t)(uintptr_t)arg;      /* R0 (argumento de la tarea) */
 
     /*
-     * Registros guardados por software (Callee-saved registers: R4-R11):
+     * Software-saved callee registers (R4-R11) seeded with distinct patterns
+     * so context restore and stack layout are easy to inspect in tests/debugger.
      */
     sp--; *sp = (uint32_t)0x11111111U; /* R11 */
     sp--; *sp = (uint32_t)0x10101010U; /* R10 */

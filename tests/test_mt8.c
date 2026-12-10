@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
+/* No-op task entry used to exercise multi-port stack and critical-section rules */
 static void sample_task_entry(void *arg)
 {
     (void)arg;
@@ -9,9 +10,10 @@ static void sample_task_entry(void *arg)
 
 int main(void)
 {
+    /* Static stack buffer for port boundary and nesting verification */
     static uint32_t test_stack[RTOS_MIN_STACK_WORDS];
 
-    /* 1. Probar robustez con parámetros nulos o inválidos en rtos_port_stack_init() */
+    /* Reject NULL stack/entry pointers and undersized stacks before framing */
     if (rtos_port_stack_init(NULL, RTOS_MIN_STACK_WORDS, sample_task_entry, NULL) != NULL) {
         printf("Error: rtos_port_stack_init no rechazó stack_base == NULL.\n");
         return 10;
@@ -25,28 +27,28 @@ int main(void)
         return 12;
     }
 
-    /* 2. Probar contrato genérico rtos_port_stack_init() del port activo */
+    /* Initialize valid frame with argument 0xCAFEBABEU and verify non-NULL SP */
     uint32_t *sp = rtos_port_stack_init(test_stack, RTOS_MIN_STACK_WORDS, sample_task_entry, (void *)0xCAFEBABEU);
     if (sp == NULL) {
         printf("Error: rtos_port_stack_init devolvió NULL.\n");
         return 1;
     }
 
-    /* 3. Verificar alineación estricta a 8 bytes del sp resultante */
+    /* Enforce 8-byte SP alignment across active ports */
     if (((uintptr_t)sp & 0x7U) != 0U) {
         printf("Error: El SP inicial del port no está alineado a 8 bytes (%p).\n", (void *)sp);
         return 2;
     }
 
-    /* 4. Probar anidamiento real de secciones críticas (ej. 2 entradas, 1 salida y salidas extra) */
+    /* Test nested critical sections and underflow safety on extra exits */
     rtos_enter_critical();
     rtos_enter_critical();
     rtos_exit_critical();
-    /* Debería seguir protegida (anidamiento = 1), y llamadas extra a exit no deben causar desbordamiento negativo */
+    /* Nesting depth is still 1 here; extra exits clamp safely at 0 */
     rtos_exit_critical();
     rtos_exit_critical(); /* Extra exit seguro */
 
-    /* 5. Probar handlers agnósticos de interrupción (SysTick y PendSV) */
+    /* Initialize kernel and verify SysTick tick increment and PendSV hook */
     if (rtos_kernel_init() != RTOS_OK) {
         printf("Error: rtos_kernel_init falló en test_mt8.\n");
         return 3;

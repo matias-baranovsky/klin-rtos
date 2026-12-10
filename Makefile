@@ -5,7 +5,7 @@ BUILD_DIR ?= build
 
 PORT ?= cortex_m
 
-# Selección dinámica del directorio de port según la variable PORT
+# Select port source directory dynamically based on PORT (cortex_m or host_sim)
 ifeq ($(PORT),cortex_m)
 PORT_DIR = src/port/cortex_m
 else ifeq ($(PORT),host_sim)
@@ -37,12 +37,14 @@ OBJS_TEST_6 = $(BUILD_DIR)/test_mt6.o
 OBJS_TEST_7 = $(BUILD_DIR)/test_mt7.o
 OBJS_TEST_8 = $(BUILD_DIR)/test_mt8.o
 
+# Auto-generated header dependency files (.d) emitted via -MMD -MP
 DEPS = $(OBJS_KERNEL:.o=.d) $(OBJS_TEST_1:.o=.d) $(OBJS_TEST_2:.o=.d) $(OBJS_TEST_3:.o=.d) $(OBJS_TEST_4:.o=.d) $(OBJS_TEST_5:.o=.d) $(OBJS_TEST_6:.o=.d) $(OBJS_TEST_7:.o=.d) $(OBJS_TEST_8:.o=.d)
 
 .PHONY: all test clean
 
 all: $(TEST_BIN_1) $(TEST_BIN_2) $(TEST_BIN_3) $(TEST_BIN_4) $(TEST_BIN_5) $(TEST_BIN_6) $(TEST_BIN_7) $(TEST_BIN_8)
 
+# Include generated .d files if present so header edits trigger rebuilds
 -include $(DEPS)
 
 $(BUILD_DIR):
@@ -81,6 +83,7 @@ $(TEST_BIN_7): $(OBJS_TEST_7) $(OBJS_KERNEL) | $(BUILD_DIR)
 $(TEST_BIN_8): $(OBJS_TEST_8) $(OBJS_KERNEL) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@
 
+# Build and execute MT1..MT8 sequentially for the selected PORT
 test: all
 	@echo "=== Running Tests with PORT=$(PORT) ==="
 	@echo "--- Running MT1 ---" && ./$(TEST_BIN_1)

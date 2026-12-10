@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
+/* No-op task entry for scheduling and timing tests */
 static void dummy_task_entry(void *arg)
 {
     (void)arg;
@@ -9,6 +10,7 @@ static void dummy_task_entry(void *arg)
 
 int main(void)
 {
+    /* Static TCBs and stacks to avoid dynamic memory allocation */
     static rtos_task_t task1;
     static rtos_task_t task2;
     static uint32_t stack1[RTOS_MIN_STACK_WORDS];
@@ -17,7 +19,7 @@ int main(void)
     task1.state = RTOS_TASK_STATE_UNUSED;
     task2.state = RTOS_TASK_STATE_UNUSED;
 
-    /* 1. Inicializar kernel y verificar tarea idle por defecto */
+    /* Bring up kernel and verify initial tick count and idle fallback */
     if (rtos_kernel_init() != RTOS_OK) {
         printf("Error: rtos_kernel_init falló.\n");
         return 1;
@@ -28,15 +30,14 @@ int main(void)
         return 2;
     }
 
-    /* Fallback a idle cuando no hay tareas listas */
+    /* Idle task has priority 0 and acts as default when no higher task is ready */
     rtos_task_t *next = rtos_pick_next_task();
     if (next == NULL || next->priority != 0U) {
         printf("Error: El scheduler no devolvió la tarea idle por defecto.\n");
         return 3;
     }
 
-    /* 2. Inicializar y registrar dos tareas con diferentes prioridades */
-    /* Tarea 1: Prioridad baja (1) */
+    /* Register a low-priority task (1) and a higher-priority task (5) */
     if (rtos_task_init(&task1, dummy_task_entry, NULL, 1U, stack1, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
         printf("Error: rtos_task_init falló para task1.\n");
         return 4;
@@ -46,7 +47,6 @@ int main(void)
         return 5;
     }
 
-    /* Tarea 2: Prioridad alta (5) */
     if (rtos_task_init(&task2, dummy_task_entry, NULL, 5U, stack2, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
         printf("Error: rtos_task_init falló para task2.\n");
         return 6;
@@ -56,15 +56,14 @@ int main(void)
         return 7;
     }
 
-    /* 3. Comprobar selección por prioridad: task2 (prio 5) debe ganar sobre task1 (prio 1) */
+    /* Higher numeric priority (5) must preempt lower priority (1) */
     next = rtos_pick_next_task();
     if (next != &task2) {
         printf("Error: Scheduler no seleccionó la tarea de mayor prioridad (task2).\n");
         return 8;
     }
 
-    /* 4. Probar retardo y avance de ticks */
-    /* Si ponemos task2 en delay por 5 ticks, task1 debe ganar la selección */
+    /* Delaying task2 for 5 ticks must drop it from READY so task1 wins */
     if (rtos_task_delay(&task2, 5U) != RTOS_OK) {
         printf("Error: rtos_task_delay falló.\n");
         return 9;
@@ -76,7 +75,7 @@ int main(void)
         return 10;
     }
 
-    /* Avanzar ticks de a uno hasta antes de cumplirse el retardo (4 ticks) */
+    /* Advance 4 ticks: task2 must remain delayed before deadline expires */
     for (uint32_t t = 0U; t < 4U; ++t) {
         rtos_tick();
     }
@@ -86,10 +85,10 @@ int main(void)
         return 11;
     }
 
-    /* El tick 5 cumple el retardo de task2 */
+    /* 5th tick reaches wake_tick and transitions task2 back to READY */
     rtos_tick();
 
-    /* Ahora task2 (prio 5) vuelve a estar READY y debe ganar nuevamente */
+    /* task2 re-enters selection with priority 5 and wins over task1 */
     next = rtos_pick_next_task();
     if (next != &task2) {
         printf("Error: task2 no volvió a estado READY al cumplirse sus ticks de retardo.\n");

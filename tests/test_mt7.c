@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
+/* No-op task entry used to test edge cases and priority wake-up order */
 static void dummy_task_entry(void *arg)
 {
     (void)arg;
@@ -9,6 +10,7 @@ static void dummy_task_entry(void *arg)
 
 int main(void)
 {
+    /* Static TCBs, stacks, and semaphore with no dynamic memory allocation */
     static rtos_task_t task;
     static rtos_task_t task_prio1;
     static rtos_task_t task_prio5;
@@ -21,13 +23,13 @@ int main(void)
     task_prio1.state = RTOS_TASK_STATE_UNUSED;
     task_prio5.state = RTOS_TASK_STATE_UNUSED;
 
-    /* 1. Inicializar kernel */
+    /* Bring up kernel before verifying watermark and edge-case behavior */
     if (rtos_kernel_init() != RTOS_OK) {
         printf("Error: rtos_kernel_init falló.\n");
         return 1;
     }
 
-    /* 2. Pruebas de Stack High-Water Mark (rtos_task_free_stack_words) */
+    /* Verify initial stack watermark equals full stack size and NULL returns 0U */
     if (rtos_task_init(&task, dummy_task_entry, NULL, 1U, stack, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
         printf("Error: rtos_task_init falló para prueba de stack.\n");
         return 2;
@@ -39,13 +41,12 @@ int main(void)
         return 3;
     }
 
-    /* Edge Case: rtos_task_free_stack_words(NULL) debe retornar 0U */
     if (rtos_task_free_stack_words(NULL) != 0U) {
         printf("Error: rtos_task_free_stack_words(NULL) no devolvió 0U.\n");
         return 4;
     }
 
-    /* Simular consumo escribiendo desde el tope de la pila hacia abajo */
+    /* Overwrite top 10 words to simulate stack usage and check remaining free words */
     for (uint32_t i = RTOS_MIN_STACK_WORDS - 10U; i < RTOS_MIN_STACK_WORDS; ++i) {
         stack[i] = 0x12345678U;
     }
@@ -56,22 +57,20 @@ int main(void)
         return 5;
     }
 
-    /* 3. Edge Cases y códigos de error específicos */
-    /* Rechazo de prioridad 0 en tarea de usuario (reservada para idle) -> Debe resetear task.state a UNUSED para reusar */
+    /* Reject priority 0 for user tasks (reserved for idle) and re-init with valid prio 1U */
     task.state = RTOS_TASK_STATE_UNUSED;
     if (rtos_task_init(&task, dummy_task_entry, NULL, 0U, stack, RTOS_MIN_STACK_WORDS) != RTOS_ERR_INVALID_PRIO) {
         printf("Error: rtos_task_init no rechazó prioridad 0 con RTOS_ERR_INVALID_PRIO.\n");
         return 6;
     }
 
-    /* Inicializar task con prioridad válida (1U) para siguientes pruebas */
     task.state = RTOS_TASK_STATE_UNUSED;
     if (rtos_task_init(&task, dummy_task_entry, NULL, 1U, stack, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
         printf("Error inicializando task con prioridad 1U.\n");
         return 60;
     }
 
-    /* Registro de tarea UNUSED debe devolver RTOS_ERR_INVALID_STATE */
+    /* Reject registering an UNUSED task and confirm duplicate registration is idempotent */
     rtos_task_t uninit_task;
     uninit_task.state = RTOS_TASK_STATE_UNUSED;
     if (rtos_task_register(&uninit_task) != RTOS_ERR_INVALID_STATE) {
@@ -79,19 +78,18 @@ int main(void)
         return 7;
     }
 
-    /* Doble registro de una misma tarea debe retornar RTOS_OK sin duplicar */
     if (rtos_task_register(&task) != RTOS_OK || rtos_task_register(&task) != RTOS_OK) {
         printf("Error: Doble registro de tarea falló.\n");
         return 8;
     }
 
-    /* Delay con ticks excediendo RTOS_MAX_DELAY_TICKS debe devolver RTOS_ERR_INVALID_PARAM */
+    /* Reject delay values above RTOS_MAX_DELAY_TICKS */
     if (rtos_task_delay(&task, RTOS_MAX_DELAY_TICKS + 1U) != RTOS_ERR_INVALID_PARAM) {
         printf("Error: rtos_task_delay no rechazó retardo excesivo con RTOS_ERR_INVALID_PARAM.\n");
         return 9;
     }
 
-    /* 4. Pruebas de semáforo: despertar por prioridad entre múltiples tareas bloqueadas */
+    /* Block two tasks of different priorities on a zero-count semaphore */
     if (rtos_sem_init(&sem, 0U, 2U) != RTOS_OK) {
         printf("Error inicializando semáforo para pruebas de prioridad.\n");
         return 10;
@@ -109,7 +107,6 @@ int main(void)
         return 12;
     }
 
-    /* Ambas toman el semáforo en 0 y quedan BLOCKED */
     (void)rtos_sem_take(&sem, &task_prio1);
     (void)rtos_sem_take(&sem, &task_prio5);
 
@@ -118,7 +115,7 @@ int main(void)
         return 13;
     }
 
-    /* Al hacer give, debe despertar a task_prio5 (prioridad 5 > 1) antes que a task_prio1 */
+    /* Giving once must wake task_prio5 (prio 5) first while task_prio1 (prio 1) stays BLOCKED */
     if (rtos_sem_give(&sem) != RTOS_OK) {
         printf("Error en rtos_sem_give.\n");
         return 14;

@@ -6,6 +6,7 @@
 #define RTOS_IDLE_STACK_WORDS ((uint32_t)64)
 #endif
 
+/* Static kernel state and fallback idle task (lowest priority = 0) */
 static rtos_task_t s_idle_task;
 static uint32_t s_idle_stack[RTOS_IDLE_STACK_WORDS];
 static rtos_tick_t s_system_ticks = 0U;
@@ -13,6 +14,7 @@ static rtos_task_t *s_current_task = NULL;
 static rtos_task_t *s_registered_tasks[RTOS_MAX_TASKS];
 static uint32_t s_registered_count = 0U;
 
+/* Fallback spin loop when no application task is runnable */
 static void rtos_idle_task_entry(void *arg)
 {
     (void)arg;
@@ -30,10 +32,13 @@ rtos_status_t rtos_kernel_init(void)
         s_registered_tasks[i] = NULL;
     }
 
+    /* Paint idle stack with 0xA5A5A5A5U so watermark checks can measure usage */
     s_idle_task.state = RTOS_TASK_STATE_UNUSED;
     for (uint32_t i = 0U; i < RTOS_IDLE_STACK_WORDS; ++i) {
         s_idle_stack[i] = (uint32_t)0xA5A5A5A5U;
     }
+
+    /* Align initial SP down to an 8-byte boundary per Cortex-M ABI */
     uint32_t *top_of_stack = s_idle_stack + RTOS_IDLE_STACK_WORDS;
     uintptr_t raw_sp = (uintptr_t)top_of_stack & ~(uintptr_t)0x7U;
 
@@ -51,6 +56,7 @@ rtos_status_t rtos_kernel_init(void)
         return status;
     }
 
+    /* Seed idle as initial running task until first scheduler switch */
     s_idle_task.state = RTOS_TASK_STATE_RUNNING;
     s_current_task = &s_idle_task;
 
@@ -67,6 +73,7 @@ rtos_status_t rtos_task_register(rtos_task_t *task)
         return RTOS_ERR_INVALID_STATE;
     }
 
+    /* Idempotent registration if the task pointer is already present */
     for (uint32_t i = 0U; i < s_registered_count; ++i) {
         if (s_registered_tasks[i] == task) {
             return RTOS_OK;
@@ -86,10 +93,8 @@ rtos_status_t rtos_task_register(rtos_task_t *task)
 void rtos_tick(void)
 {
     /*
-     * rtos_tick(): Incrementa s_system_ticks y evalúa las tareas en estado DELAYED.
-     * Si el tiempo objetivo (wake_tick) se ha alcanzado o superado (usando aritmética modular de 32 bits),
-     * la tarea pasa a estado READY. El cambio de contexto efectivo ocurre posteriormente al invocar
-     * rtos_context_switch() o mediante el manejador de interrupción del port (PendSV).
+     * Signed difference on unsigned 32-bit wrap-around: safe while elapsed
+     * time stays within half the uint32_t range (RTOS_MAX_DELAY_TICKS).
      */
     s_system_ticks++;
 
@@ -118,6 +123,7 @@ rtos_status_t rtos_task_delay(rtos_task_t *task, rtos_tick_t ticks)
         return RTOS_ERR_INVALID_PARAM;
     }
 
+    /* Zero-tick delay acts as an immediate ready-state request without waiting */
     if (ticks == 0U) {
         if (task->state != RTOS_TASK_STATE_RUNNING) {
             task->state = RTOS_TASK_STATE_READY;
@@ -137,6 +143,7 @@ rtos_task_t *rtos_pick_next_task(void)
     rtos_prio_t highest_prio = 0U;
     bool found_ready = false;
 
+    /* Higher numeric value means higher priority; idle (0) is the fallback */
     for (uint32_t i = 0U; i < s_registered_count; ++i) {
         rtos_task_t *task = s_registered_tasks[i];
         if (task != NULL && task->state == RTOS_TASK_STATE_READY) {
@@ -170,6 +177,7 @@ rtos_task_t *rtos_context_switch(void)
     rtos_task_t *prev_task = s_current_task;
     rtos_task_t *next_task = rtos_pick_next_task();
 
+    /* Demote previous running task back to READY unless it blocked/delayed */
     if (prev_task != NULL && prev_task->state == RTOS_TASK_STATE_RUNNING) {
         prev_task->state = RTOS_TASK_STATE_READY;
     }

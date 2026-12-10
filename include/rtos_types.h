@@ -5,7 +5,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* Límites estáticos configurables (literales puros sin casts para directivas #if) */
+/*
+ * Static bounds kept as plain integer literals so preprocessor `#if` checks
+ * stay valid across compilers without cast expressions.
+ */
 #ifndef RTOS_MAX_TASKS
 #define RTOS_MAX_TASKS          8
 #endif
@@ -18,12 +21,15 @@
 #define RTOS_SEM_MAX_WAITERS    8
 #endif
 
-/* Rango seguro para retardos de ticks evitando ambigüedad ante wrap-around */
+/*
+ * Capped below full uint32_t range so signed/wrapped tick comparisons stay
+ * unambiguous when the 32-bit tick counter rolls over.
+ */
 #ifndef RTOS_MAX_DELAY_TICKS
 #define RTOS_MAX_DELAY_TICKS    ((uint32_t)0x7FFFFFFFU)
 #endif
 
-/* Códigos de estado / error del RTOS */
+/* Explicit error codes so callers handle failures deterministically */
 typedef enum {
     RTOS_OK = 0,
     RTOS_ERR_NULL_PTR,
@@ -37,14 +43,11 @@ typedef enum {
     RTOS_ERR_INVALID_STATE
 } rtos_status_t;
 
-/* Tipos base para prioridades y ticks */
 typedef uint32_t rtos_prio_t;
 typedef uint32_t rtos_tick_t;
-
-/* Firma de la función de entrada de una tarea */
 typedef void (*rtos_task_func_t)(void *arg);
 
-/* Enumeración de estados de tarea */
+/* Lifecycle states tracked by the scheduler and synchronization primitives */
 typedef enum {
     RTOS_TASK_STATE_UNUSED = 0,
     RTOS_TASK_STATE_READY,
@@ -55,8 +58,8 @@ typedef enum {
 } rtos_task_state_t;
 
 /*
- * Bloque de Control de Tarea (Task Control Block - TCB)
- * Estructura mínima estática y determinista para representar el contexto de una tarea.
+ * Static Task Control Block holding stack bounds, scheduling state, and entry
+ * context without heap allocation.
  */
 typedef struct rtos_task {
     uint32_t           *sp;           /* Puntero de pila actual (Stack Pointer) */
@@ -70,8 +73,8 @@ typedef struct rtos_task {
 } rtos_task_t;
 
 /*
- * Estructura de Semáforo Estático
- * Cero memoria dinámica, cola acotada de tareas esperando.
+ * Static counting/binary semaphore with a fixed-capacity ring buffer of
+ * waiting tasks (`RTOS_SEM_MAX_WAITERS`).
  */
 typedef struct rtos_sem {
     uint32_t       count;                          /* Contador actual del semáforo */

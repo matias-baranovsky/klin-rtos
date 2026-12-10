@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
+/* Stub task entry used to verify PC and stack frame layout in MT6 */
 static void sample_task_entry(void *arg)
 {
     (void)arg;
@@ -9,27 +10,26 @@ static void sample_task_entry(void *arg)
 
 int main(void)
 {
+    /* Static stack buffer for port stack-initialization verification */
     static uint32_t test_stack[RTOS_MIN_STACK_WORDS];
 
-    /* 1. Probar rtos_port_stack_init() */
+    /* Initialize initial simulated stack frame with task argument 0xDEADBEEFU */
     uint32_t *sp = rtos_port_stack_init(test_stack, RTOS_MIN_STACK_WORDS, sample_task_entry, (void *)0xDEADBEEFU);
     if (sp == NULL) {
         printf("Error: rtos_port_stack_init devolvió NULL.\n");
         return 1;
     }
 
-    /* 2. Verificar alineación a 8 bytes del sp resultante */
+    /* Resulting SP must satisfy strict 8-byte alignment */
     if (((uintptr_t)sp & 0x7U) != 0U) {
         printf("Error: El SP inicial del port no está alineado a 8 bytes (%p).\n", (void *)sp);
         return 2;
     }
 
-    /* 3. Verificar el frame inicial simulado para Cortex-M */
     /*
-     * Orden de apilado en rtos_port_stack_init (desde sp actual hacia arriba):
-     * [R4..R11, R0, R1, R2, R3, R12, LR, PC, xPSR]
+     * Verify 16-word frame layout starting at sp:
+     * [R4..R11 (sp[0..7]), R0..R3, R12, LR, PC, xPSR (sp[8..15])].
      */
-    /* sp apunta actualmente al registro R4 */
     if (sp[0] != 0x04040404U) { printf("Error en R4\n"); return 3; }
     if (sp[7] != 0x11111111U) { printf("Error en R11\n"); return 4; }
     if (sp[8] != (uint32_t)(uintptr_t)0xDEADBEEFU) { printf("Error en R0 (argumento)\n"); return 5; }
@@ -38,11 +38,11 @@ int main(void)
     if (sp[14] != (uint32_t)(uintptr_t)sample_task_entry) { printf("Error en PC (entry)\n"); return 8; }
     if (sp[15] != 0x01000000U) { printf("Error en xPSR (Thumb bit)\n"); return 9; }
 
-    /* 4. Probar rtos_enter_critical() / rtos_exit_critical() */
+    /* Exercise critical-section entry/exit pairing */
     rtos_enter_critical();
     rtos_exit_critical();
 
-    /* 5. Probar rtos_systick_handler() y rtos_pendsv_handler() */
+    /* Bring up kernel and verify SysTick tick advancement and PendSV switch hook */
     if (rtos_kernel_init() != RTOS_OK) {
         printf("Error: rtos_kernel_init falló en test_mt6.\n");
         return 10;

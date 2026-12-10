@@ -1,19 +1,19 @@
 #include "rtos.h"
 #include <stdio.h>
 
-/* Tarea dummy para verificar asignación del puntero de entrada */
+/* No-op entry used to verify TCB function-pointer assignment */
 static void dummy_task_entry(void *arg)
 {
     (void)arg;
 }
 
-/* Almacenamiento puramente estático (cero memoria dinámica) */
+/* Static TCB pool and stack storage (zero dynamic allocation) */
 static rtos_task_t s_task_pool[RTOS_MAX_TASKS];
 static uint32_t s_dummy_stack[RTOS_MIN_STACK_WORDS];
 
 int main(void)
 {
-    /* 1. Inicializar todas las tareas en estado no utilizado */
+    /* Zero/reset all static TCB slots to UNUSED before setting up test state */
     for (uint32_t i = 0; i < RTOS_MAX_TASKS; ++i) {
         s_task_pool[i].sp = NULL;
         s_task_pool[i].stack_base = NULL;
@@ -25,11 +25,11 @@ int main(void)
         s_task_pool[i].arg = NULL;
     }
 
-    /* 2. Configurar una tarea de prueba en el TCB estático */
+    /* Populate the first static TCB with a runnable task configuration */
     rtos_task_t *task = &s_task_pool[0];
     task->stack_base = s_dummy_stack;
     task->stack_words = RTOS_MIN_STACK_WORDS;
-    /* Puntero de pila apuntando al tope de la pila (crecimiento hacia abajo típico) */
+    /* Point SP to top of stack buffer to match descending stack convention */
     task->sp = &s_dummy_stack[RTOS_MIN_STACK_WORDS - 1];
     task->priority = 1U;
     task->state = RTOS_TASK_STATE_READY;
@@ -37,7 +37,7 @@ int main(void)
     task->entry = dummy_task_entry;
     task->arg = NULL;
 
-    /* 3. Verificaciones de integridad y consistencia */
+    /* Check basic TCB field invariants and fail with distinct exit codes */
     if (task->state != RTOS_TASK_STATE_READY) {
         return 1;
     }

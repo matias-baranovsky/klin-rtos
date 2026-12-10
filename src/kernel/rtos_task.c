@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Sentinel pattern used to paint task stacks for high-water usage checks */
 #define RTOS_STACK_SENTINEL ((uint32_t)0xA5A5A5A5U)
 
 rtos_status_t rtos_task_init(rtos_task_t *task,
@@ -11,7 +12,6 @@ rtos_status_t rtos_task_init(rtos_task_t *task,
                               uint32_t *stack_base,
                               uint32_t stack_words)
 {
-    /* 1. Validaciones defensivas de punteros y parámetros */
     if (task == NULL || stack_base == NULL || entry == NULL) {
         return RTOS_ERR_NULL_PTR;
     }
@@ -24,31 +24,28 @@ rtos_status_t rtos_task_init(rtos_task_t *task,
         return RTOS_ERR_ALREADY_INIT;
     }
 
-    /* La prioridad 0 está reservada exclusivamente para la tarea idle interna del kernel */
+    /* Priority 0 is reserved for the internal idle task so user tasks cannot starve it */
     if (priority == 0U) {
         return RTOS_ERR_INVALID_PRIO;
     }
 
-    /* 2. Rellenar todo el buffer de pila con el patrón centinela */
+    /* Paint full stack buffer upfront so untouched words stay identifiable */
     for (uint32_t i = 0U; i < stack_words; ++i) {
         stack_base[i] = RTOS_STACK_SENTINEL;
     }
 
     /*
-     * 3. Calcular puntero inicial de pila alineado a 8 bytes (múltiplo de 8 bytes,
-     * es decir, múltiplo de 2 palabras de 32 bits en memoria).
-     * Tomamos el tope de la pila (stack_base + stack_words), y bajamos
-     * asegurando alineación de 64 bits (uintptr_t múltiplo de 8).
+     * Compute initial top-of-stack SP aligned down to 8 bytes (2 x 32-bit
+     * words) to satisfy ARM Cortex-M stack alignment requirements.
      */
     uint32_t *top_of_stack = stack_base + stack_words;
     uintptr_t raw_sp = (uintptr_t)top_of_stack;
     
-    /* Alinear hacia abajo a 8 bytes */
     raw_sp &= ~(uintptr_t)0x7U;
     
     uint32_t *aligned_sp = (uint32_t *)raw_sp;
 
-    /* Asegurar que el sp alineado no quede por debajo o fuera de los límites de stack_base */
+    /* Clamp SP within [stack_base, top_of_stack] if alignment steps below base */
     if (aligned_sp <= stack_base || aligned_sp > top_of_stack) {
         aligned_sp = stack_base + stack_words;
         uintptr_t safe_raw = ((uintptr_t)aligned_sp) & ~(uintptr_t)0x7U;
@@ -58,7 +55,6 @@ rtos_status_t rtos_task_init(rtos_task_t *task,
         aligned_sp = (uint32_t *)safe_raw;
     }
 
-    /* 4. Inicializar campos del TCB */
     task->stack_base = stack_base;
     task->stack_words = stack_words;
     task->sp = aligned_sp;
@@ -81,7 +77,11 @@ uint32_t rtos_task_free_stack_words(const rtos_task_t *task)
     const uint32_t *stack = task->stack_base;
     uint32_t total = task->stack_words;
 
-    /* Contar palabras consecutivas desde stack_base hacia arriba que conservan el centinela */
+    /*
+     * Count contiguous sentinel words from the bottom (lowest address) upward:
+     * stack grows downward toward stack_base, so the first non-sentinel word
+     * marks the deepest point reached so far.
+     */
     for (uint32_t i = 0U; i < total; ++i) {
         if (stack[i] == RTOS_STACK_SENTINEL) {
             free_words++;

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
+/* No-op task entry used to exercise context-switch state transitions */
 static void dummy_task_entry(void *arg)
 {
     (void)arg;
@@ -9,6 +10,7 @@ static void dummy_task_entry(void *arg)
 
 int main(void)
 {
+    /* Static TCBs and stack buffers (no heap allocation) */
     static rtos_task_t taskA;
     static rtos_task_t taskB;
     static uint32_t stackA[RTOS_MIN_STACK_WORDS];
@@ -17,21 +19,19 @@ int main(void)
     taskA.state = RTOS_TASK_STATE_UNUSED;
     taskB.state = RTOS_TASK_STATE_UNUSED;
 
-    /* 1. Inicializar kernel */
+    /* Initialize kernel and confirm idle starts as the active RUNNING task */
     if (rtos_kernel_init() != RTOS_OK) {
         printf("Error: rtos_kernel_init falló.\n");
         return 1;
     }
 
-    /* Verificar que tras kernel_init, la tarea actual es la idle en RUNNING */
     rtos_task_t *current = rtos_get_current_task();
     if (current == NULL || current->priority != 0U || current->state != RTOS_TASK_STATE_RUNNING) {
         printf("Error: La tarea actual tras kernel_init no es la idle en estado RUNNING.\n");
         return 2;
     }
 
-    /* 2. Inicializar y registrar dos tareas de usuario con distintas prioridades */
-    /* taskA: Prioridad 2 */
+    /* Initialize and register taskA (prio 2) and taskB (prio 4) */
     if (rtos_task_init(&taskA, dummy_task_entry, NULL, 2U, stackA, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
         printf("Error: rtos_task_init falló para taskA.\n");
         return 3;
@@ -41,7 +41,6 @@ int main(void)
         return 4;
     }
 
-    /* taskB: Prioridad 4 (mayor que taskA) */
     if (rtos_task_init(&taskB, dummy_task_entry, NULL, 4U, stackB, RTOS_MIN_STACK_WORDS) != RTOS_OK) {
         printf("Error: rtos_task_init falló para taskB.\n");
         return 5;
@@ -51,7 +50,7 @@ int main(void)
         return 6;
     }
 
-    /* 3. Despachar scheduler: taskB (prio 4) debe pasar a RUNNING, taskA pasa a READY */
+    /* Context switch must promote highest-priority READY taskB to RUNNING */
     current = rtos_context_switch();
     if (current != &taskB) {
         printf("Error: rtos_context_switch no seleccionó taskB (prio 4).\n");
@@ -66,7 +65,7 @@ int main(void)
         return 9;
     }
 
-    /* 4. Retardar taskB por 3 ticks. Al despachar, taskA (prio 2) debe pasar a RUNNING */
+    /* Delay taskB for 3 ticks and switch: taskA must take over as RUNNING */
     if (rtos_task_delay(&taskB, 3U) != RTOS_OK) {
         printf("Error: rtos_task_delay falló para taskB.\n");
         return 10;
@@ -86,17 +85,17 @@ int main(void)
         return 13;
     }
 
-    /* 5. Avanzar 3 ticks: taskB debe despertar (pasar a READY) */
-    rtos_tick(); /* tick 1 */
-    rtos_tick(); /* tick 2 */
-    rtos_tick(); /* tick 3 */
+    /* Advance 3 ticks so taskB transitions from DELAYED back to READY */
+    rtos_tick(); 
+    rtos_tick(); 
+    rtos_tick(); 
 
     if (taskB.state != RTOS_TASK_STATE_READY) {
         printf("Error: taskB no despertó tras cumplirse los 3 ticks de retardo.\n");
         return 14;
     }
 
-    /* Despachar nuevamente: taskB (prio 4) debe recuperar el control (RUNNING), taskA pasa a READY */
+    /* Next context switch preempts taskA back to READY and resumes taskB */
     current = rtos_context_switch();
     if (current != &taskB) {
         printf("Error: rtos_context_switch no devolvió el control a taskB tras su despertar.\n");

@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* Contador interno de anidamiento de secciones críticas para host sim genérico */
+/* Nesting depth counter for simulated host critical sections */
 static volatile uint32_t s_host_critical_nesting = 0U;
 
 uint32_t *rtos_port_stack_init(uint32_t *stack_base,
@@ -15,14 +15,14 @@ uint32_t *rtos_port_stack_init(uint32_t *stack_base,
         return NULL;
     }
 
-    /* Calcular tope de pila y asegurar alineación estricta de 8 bytes usando uintptr_t */
+    /* Align initial top-of-stack down to an 8-byte boundary via uintptr_t */
     uintptr_t top = (uintptr_t)(stack_base + stack_words);
     top &= ~(uintptr_t)0x7U;
     uint32_t *sp = (uint32_t *)top;
 
     /*
-     * Marco de pila simulado para host genérico (agnóstico de ISA):
-     * Simula el almacenamiento de registros y paso de argumentos de forma totalmente genérica.
+     * ISA-agnostic host simulation frame: mirrors the 16-word stack layout so
+     * unit tests can inspect frame offsets and initial values on host builds.
      */
     sp--; *sp = (uint32_t)0x01000000U;             /* Estado de procesador simulado */
     sp--; *sp = (uint32_t)(uintptr_t)entry;        /* PC (punto de entrada de la tarea) */
@@ -33,7 +33,7 @@ uint32_t *rtos_port_stack_init(uint32_t *stack_base,
     sp--; *sp = (uint32_t)0x01010101U;             /* Registro temporal */
     sp--; *sp = (uint32_t)(uintptr_t)arg;          /* R0 / Argumento de entrada de la tarea */
 
-    /* Registros preservados por el callee simulados (equivalentes a callee-saved) */
+    /* Simulated callee-saved slots mirroring non-volatile context words */
     sp--; *sp = (uint32_t)0x11111111U; /* Callee-saved 8 */
     sp--; *sp = (uint32_t)0x10101010U; /* Callee-saved 7 */
     sp--; *sp = (uint32_t)0x09090909U; /* Callee-saved 6 */
